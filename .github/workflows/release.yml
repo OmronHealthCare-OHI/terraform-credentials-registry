@@ -58,13 +58,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt --clobber
-      # What workflows refer to: 1, 1.2 and latest. Not for a pre-release.
+      # What workflows refer to: 1, 1.2 and latest. Not for a pre-release, and
+      # never back to an older version.
       - name: Move the tags
         if: ${{ !github.event.release.prerelease }}
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          git push --force origin \
-            "$GITHUB_SHA:refs/tags/${TAG%%.*}" \
-            "$GITHUB_SHA:refs/tags/${TAG%.*}" \
-            "$GITHUB_SHA:refs/tags/latest"
+          published=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1000 --json tagName --jq '.[].tagName')
+          tags=$(scripts/moving-tags.sh "$TAG" <<<"$published")
+          if [[ -z $tags ]]; then
+            echo "Newer releases hold every moving tag; none moved."
+            exit 0
+          fi
+          refs=()
+          for tag in $tags; do
+            refs+=("$GITHUB_SHA:refs/tags/$tag")
+          done
+          git push --force origin "${refs[@]}"

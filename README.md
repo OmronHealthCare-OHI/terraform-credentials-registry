@@ -88,4 +88,5 @@ One test runs the real Terraform and is skipped when there is none. In CI it
 always runs.
 
 A merge to `main` updates the draft release. Publishing it builds the archives,
-attaches them, and then moves the tags `1`, `1.x` and `latest`.
+attaches them, and then moves the tags `1`, `1.x` and `latest`. A tag never moves
+back: a fix for an older version only moves the tags of its own line.

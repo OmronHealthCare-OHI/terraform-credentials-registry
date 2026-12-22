@@ -10,20 +10,16 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/hashicorp/hcl"
+	"github.com/hashicorp/hcl/hcl/ast"
 )
 
 // Name is fixed by Terraform: terraform-credentials-<the name in the config>.
 const Name = "terraform-credentials-registry"
 
-var (
-	// Quoted text, which can hold "/*" ("registry.terraform.io/*/*") or "//",
-	// or else a comment.
-	quotedOrComment = regexp.MustCompile(`"(?:\\.|[^"\\\n])*"|#[^\n]*|//[^\n]*|(?s:/\*.*?\*/)`)
-	// A block at the start of a line.
-	helperBlock = regexp.MustCompile(`(?m)^[ \t]*credentials_helper[ \t]+"?([^"\s{]+)`)
-	// What we can put in a quoted string without escaping it.
-	profileName = regexp.MustCompile(`^[A-Za-z0-9_.@/+=:-][A-Za-z0-9_.@/+=: -]*$`)
-)
+// What we can put in a quoted string without escaping it.
+var profileName = regexp.MustCompile(`^[A-Za-z0-9_.@/+=:-][A-Za-z0-9_.@/+=: -]*$`)
 
 // Options say where to install from and to.
 type Options struct {
@@ -43,12 +39,14 @@ func Run(o Options, out io.Writer) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	configured := false
-	if found := helperBlock.FindSubmatch(withoutComments(config)); found != nil {
-		if name := string(found[1]); name != "registry" {
+	helpers, err := activeHelpers(config)
+	if err != nil {
+		return fmt.Errorf("%s: %w", o.ConfigFile, err)
+	}
+	for _, name := range helpers {
+		if name != "registry" {
 			return fmt.Errorf("%s already uses the credentials helper %q, and Terraform allows only one", o.ConfigFile, name)
 		}
-		configured = true
 	}
 
 	// Terraform ignores a helper that is only on the PATH, without a warning.
@@ -58,7 +56,7 @@ func Run(o Options, out io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(out, "Installed %s\n", target)
 
-	if configured {
+	if len(helpers) > 0 {
 		_, _ = fmt.Fprintf(out, "%s already uses this helper; left as it is\n", o.ConfigFile)
 		return nil
 	}
@@ -69,13 +67,29 @@ func Run(o Options, out io.Writer) error {
 	return nil
 }
 
-func withoutComments(config []byte) []byte {
-	return quotedOrComment.ReplaceAllFunc(config, func(match []byte) []byte {
-		if match[0] == '"' {
-			return match
+// activeHelpers returns the names of the helpers Terraform sees in its CLI
+// configuration. It uses the parser Terraform itself uses for this file.
+func activeHelpers(config []byte) ([]string, error) {
+	file, err := hcl.ParseBytes(config)
+	if err != nil {
+		return nil, err
+	}
+	root, ok := file.Node.(*ast.ObjectList)
+	if !ok {
+		return nil, errors.New("not a Terraform CLI configuration")
+	}
+	var names []string
+	for _, item := range root.Filter("credentials_helper").Items {
+		if len(item.Keys) == 0 {
+			return nil, errors.New("a credentials_helper block has no name")
 		}
-		return nil
-	})
+		name, ok := item.Keys[0].Token.Value().(string)
+		if !ok {
+			return nil, errors.New("a credentials_helper block has no name")
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 func block(profile string) string {
