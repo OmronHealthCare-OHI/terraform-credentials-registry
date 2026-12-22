@@ -10,6 +10,18 @@ branding:
 runs:
   using: composite
   steps:
+    # GitHub's macOS runners have Go, but not on the PATH. Where Go is on the
+    # PATH, the job keeps the version it has.
+    - id: go
+      shell: bash
+      run: |
+        if command -v go >/dev/null; then echo "missing=false"; else echo "missing=true"; fi >> "$GITHUB_OUTPUT"
+    - if: steps.go.outputs.missing == 'true'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: stable
+        cache: false # leave the job's own cache alone
+
     # Built here from the source at the commit you use, instead of downloading a
     # binary: pinning the action by commit then pins the helper and, through
     # go.sum, everything in it.
@@ -25,10 +37,6 @@ runs:
         # Lets an older Go on the runner fetch the version go.mod asks for.
         GOTOOLCHAIN: auto
       run: |
-        if ! command -v go >/dev/null; then
-          echo "::error title=Registry login::This action needs Go on the runner. GitHub's own runners have it; on others, run actions/setup-go first."
-          exit 1
-        fi
         helper=$RUNNER_TEMP/terraform-credentials-registry
         # -buildvcs=false: the action's directory isn't always a Git checkout.
         go -C "$GITHUB_ACTION_PATH" build -trimpath -buildvcs=false -ldflags "-s -w" -o "$helper" .

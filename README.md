@@ -27,7 +27,7 @@ steps:
 ```
 
 - The role needs no extra permissions. Its AWS account must be on the registry's list.
-- The action builds the helper from the source at the version you use, so it needs Go. GitHub's own runners have it.
+- The action builds the helper from the source at the version you use, so it needs Go. If the runner has no Go, the action sets it up.
 - With `hashicorp/setup-terraform`, run this action after it.
 - Linux and macOS runners only.
 
