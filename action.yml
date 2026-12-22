@@ -1,0 +1,35 @@
+name: Connect Studios registry login
+description: >-
+  Let Terraform download modules from registry.connectstudios.com with the job's
+  AWS credentials.
+author: OmronHealthCare-OHI
+branding:
+  icon: log-in
+  color: purple
+
+runs:
+  using: composite
+  steps:
+    # Built here from the source at the commit you use, instead of downloading a
+    # binary: pinning the action by commit then pins the helper and, through
+    # go.sum, everything in it.
+    - shell: bash
+      env:
+        # The job's own Go settings must not change this build. Empty means
+        # default.
+        CGO_ENABLED: "0"
+        GOARCH: ""
+        GOFLAGS: ""
+        GOOS: ""
+        GOWORK: "off"
+        # Lets an older Go on the runner fetch the version go.mod asks for.
+        GOTOOLCHAIN: auto
+      run: |
+        if ! command -v go >/dev/null; then
+          echo "::error title=Registry login::This action needs Go on the runner. GitHub's own runners have it; on others, run actions/setup-go first."
+          exit 1
+        fi
+        helper=$RUNNER_TEMP/terraform-credentials-registry
+        # -buildvcs=false: the action's directory isn't always a Git checkout.
+        go -C "$GITHUB_ACTION_PATH" build -trimpath -buildvcs=false -ldflags "-s -w" -o "$helper" .
+        "$helper" install

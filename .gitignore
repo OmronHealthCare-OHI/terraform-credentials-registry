@@ -1,0 +1,8 @@
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+.claude
+
+# Release archives
+/dist/
