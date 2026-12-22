@@ -50,7 +50,7 @@ func TestGetForAnotherRegistry(t *testing.T) {
 }
 
 func TestToken(t *testing.T) {
-	out, _, err := invoke(nil, "token", "test.registry.connectstudios.com")
+	out, _, err := invoke(nil, "token", "registry.test.connectstudios.com")
 	if err != nil || !strings.HasPrefix(out, "aws4.") || strings.Count(out, "\n") != 1 {
 		t.Errorf("not one line with a token (err = %v)", err)
 	}

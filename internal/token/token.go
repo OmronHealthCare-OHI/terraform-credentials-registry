@@ -36,7 +36,11 @@ const (
 // Hosts are the registry's stages, the only hosts a token is ever made for.
 // Terraform asks its helper about every registry it talks to, and a token for
 // another host would hand that host a proof of the caller's AWS identity.
-var Hosts = []string{"registry.connectstudios.com", "test.registry.connectstudios.com"}
+var Hosts = []string{
+	"registry.connectstudios.com",
+	"registry.test.connectstudios.com",
+	"test.registry.connectstudios.com", // the test stage's first name; remove it once that stage has moved
+}
 
 // IsRegistry reports whether host is one of ours.
 func IsRegistry(host string) bool {
