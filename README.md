@@ -1,12 +1,92 @@
 # terraform-credentials-registry
 
-Log in to the private Terraform registry at `registry.connectstudios.com` with the AWS identity you already have.
+Lets Terraform download modules from the private registry at
+`registry.connectstudios.com`, using the AWS identity you already have. There is
+no password or token to manage.
 
-> **Not usable yet.** The first release is being built.
+It is a [Terraform credentials helper](https://developer.hashicorp.com/terraform/cli/config/config-file#credentials-helpers)
+and a GitHub Actions action that sets it up.
 
-This repository will hold:
+## In GitHub Actions
 
-- **A Terraform credentials helper.** Terraform calls it when it needs to log in to the registry. The helper proves who you are with a signed AWS request that is valid for at most 15 minutes. It stores nothing on disk.
-- **A GitHub Actions setup action.** It installs the helper in a workflow and configures Terraform to use it.
+Sign in to AWS first, then run this action before `terraform init`:
 
-The helper only answers for the registry's own hosts, never for other registries.
+```yaml
+permissions:
+  contents: read
+  id-token: write # to sign in to AWS
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: aws-actions/configure-aws-credentials@v6
+    with:
+      role-to-assume: <your workflow's role>
+      aws-region: eu-west-1
+  - uses: OmronHealthCare-OHI/terraform-credentials-registry@1
+  - run: terraform init
+```
+
+- The role needs no extra permissions. Its AWS account must be on the registry's list.
+- The action builds the helper from the source at the version you use, so it needs Go. If the runner has no Go, the action sets it up.
+- With `hashicorp/setup-terraform`, run this action after it.
+- Linux and macOS runners only.
+
+## On your laptop
+
+1. Download the helper. This is for a Mac with Apple silicon; the other files end in `darwin_amd64`, `linux_amd64` and `linux_arm64`.
+
+   ```bash
+   curl -fsSL https://github.com/OmronHealthCare-OHI/terraform-credentials-registry/releases/latest/download/terraform-credentials-registry_darwin_arm64.tar.gz | tar -xz
+   ```
+
+2. Install it, with the AWS profile you want to log in with:
+
+   ```bash
+   ./terraform-credentials-registry --profile <profile> install
+   ```
+
+This copies the helper to `~/.terraform.d/plugins` and adds it to
+`~/.terraformrc`, or to the file in `TF_CLI_CONFIG_FILE`. You can delete the
+download afterwards. To upgrade, do the same again.
+
+Without `--profile`, the helper uses whichever AWS credentials are active.
+
+## When it doesn't work
+
+| Terraform says | Usually |
+|---|---|
+| `401 Unauthorized` | You aren't signed in to AWS, your session has expired, or the profile in `~/.terraformrc` is wrong |
+| `403 Forbidden` | Your AWS account isn't on the registry's list |
+
+Terraform doesn't show why the helper failed. To see that, run it yourself:
+
+```bash
+~/.terraform.d/plugins/terraform-credentials-registry --profile <profile> token registry.connectstudios.com >/dev/null
+```
+
+No output means that it can log in with that profile, unless the session has
+expired. Without `>/dev/null` it prints a token, for other tools that need one.
+Treat that as a password: it is valid for 15 minutes.
+
+## How it works
+
+Terraform runs the helper for every registry it uses. For ours, the helper signs
+an AWS `sts:GetCallerIdentity` request and gives that to Terraform as the token.
+The registry sends the request to AWS and learns which account signed it.
+
+- **The token only works for our registry**, because the registry's host is part of what is signed.
+- **For any other registry the helper answers that it has no login.** Otherwise it would show them who you are in AWS.
+- **Your AWS keys never leave your machine**, and the helper stores nothing.
+
+## Development
+
+```bash
+go test ./...
+```
+
+One test runs the real Terraform and is skipped when there is none. In CI it
+always runs.
+
+A merge to `main` updates the draft release. Publishing it builds the archives,
+attaches them, and then moves the tags `1`, `1.x` and `latest`. A tag never moves
+back: a fix for an older version only moves the tags of its own line.

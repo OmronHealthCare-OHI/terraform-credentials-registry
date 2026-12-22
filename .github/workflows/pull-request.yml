@@ -1,0 +1,117 @@
+name: Pull Request
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Every job states what it needs; this only stops the workflow from
+# inheriting the repository default.
+permissions: {}
+
+jobs:
+  # The helper's tests, one of which runs the real Terraform. On the oldest Go
+  # that go.mod allows, and on the newest.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.25.x", "stable"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.15.6"
+          terraform_wrapper: false
+      - name: Tests
+        env:
+          # Without Terraform its test must fail here, not skip.
+          REQUIRE_TERRAFORM: "1"
+        run: go test -race ./...
+      - name: The release build
+        run: |
+          scripts/build-release.sh 0.0.0-pr
+          tar -xzf dist/terraform-credentials-registry_linux_amd64.tar.gz -C "$RUNNER_TEMP"
+          [[ $("$RUNNER_TEMP/terraform-credentials-registry" version) == 0.0.0-pr ]]
+
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [[ -n $files ]]; then echo "::error::not formatted: $files"; exit 1; fi
+      - run: go vet ./...
+      - run: go mod tidy -diff
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+
+  # The action as a workflow uses it, with the Go that is on the runner.
+  self-test:
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+      - name: Check the installed helper
+        env:
+          # Not a real key: signing a token needs no network.
+          AWS_ACCESS_KEY_ID: AKIDEXAMPLE
+          AWS_SECRET_ACCESS_KEY: not-a-real-secret
+        run: |
+          grep -q '^credentials_helper "registry" {' ~/.terraformrc
+          helper=~/.terraform.d/plugins/terraform-credentials-registry
+          [[ $("$helper" get registry.terraform.io) == "{}" ]] || { echo "::error::answered for another registry"; exit 1; }
+          [[ $("$helper" get registry.connectstudios.com) == '{"token":"aws4.'* ]] || { echo "::error::no token for our registry"; exit 1; }
+
+  # Terraform allows one credentials helper, so the action must stop rather
+  # than break a job that already has another.
+  self-test-rejects:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure another helper
+        run: printf 'credentials_helper "other" {\n}\n' >~/.terraformrc
+      - id: login
+        uses: ./
+        continue-on-error: true
+      - name: Check that the action failed
+        env:
+          OUTCOME: ${{ steps.login.outcome }}
+        run: |
+          [[ $OUTCOME == failure ]] || { echo "::error::the action accepted a second helper"; exit 1; }

@@ -1,0 +1,6 @@
+# Release notes and version resolution come from the shared base. Its README
+# lists the categories and the labels they group by:
+# https://github.com/OmronHealthCare-OHI/.github#release-notes
+# This repository needs only this line: prerelease false and latest true
+# are the defaults. The labeler rules (labeler.yml) are a copy of the base's.
+_extends: OmronHealthCare-OHI/.github:release-drafter.yml@1
