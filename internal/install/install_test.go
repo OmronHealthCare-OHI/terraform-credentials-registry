@@ -91,9 +91,12 @@ func TestInstallFromTheInstalledCopy(t *testing.T) {
 
 func TestExistingConfigIsKept(t *testing.T) {
 	for name, existing := range map[string]string{
-		"with a last newline":    "plugin_cache_dir = \"/cache\"\n",
-		"without a last newline": "plugin_cache_dir = \"/cache\"",
-		"helper in a comment":    "# credentials_helper \"other\" {}\n",
+		"with a last newline":     "plugin_cache_dir = \"/cache\"\n",
+		"without a last newline":  "plugin_cache_dir = \"/cache\"",
+		"another helper after #":  "# credentials_helper \"other\" {}\n",
+		"another helper after //": "// credentials_helper \"other\" {}\n",
+		"another helper in /* */": "/*\ncredentials_helper \"other\" {}\n*/\n",
+		"this helper in /* */":    "/*\ncredentials_helper \"registry\" {}\n*/\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := options(t)
@@ -112,11 +115,15 @@ func TestExistingConfigIsKept(t *testing.T) {
 
 func TestRefusalsChangeNothing(t *testing.T) {
 	for name, tc := range map[string]struct{ config, profile string }{
-		"another helper":            {"credentials_helper \"vault\" {\n}\n", ""},
-		"another helper, no quotes": {"  credentials_helper vault {}\n", ""},
-		"quote in the profile":      {"", `a"]}`},
-		"template in the profile":   {"", "${x}"},
-		"newline in the profile":    {"", "a\nb"},
+		"another helper":                     {"credentials_helper \"vault\" {\n}\n", ""},
+		"another helper, no quotes":          {"  credentials_helper vault {}\n", ""},
+		"another helper after a comment":     {"/* mine */ credentials_helper \"vault\" {}\n", ""},
+		"another helper between comments":    {"/* a */\ncredentials_helper \"vault\" {}\n/* b */\n", ""},
+		"another helper after a quoted /*":   {"x = \"host/*/*\"\ncredentials_helper \"vault\" {}\ny = \"host/*/*\"\n", ""},
+		"another helper after a quoted \\\"": {"x = \"a\\\"/*\"\ncredentials_helper \"vault\" {}\n# */\n", ""},
+		"quote in the profile":               {"", `a"]}`},
+		"template in the profile":            {"", "${x}"},
+		"newline in the profile":             {"", "a\nb"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := options(t)

@@ -16,7 +16,10 @@ import (
 const Name = "terraform-credentials-registry"
 
 var (
-	// A block at the start of a line, so not one in a # or // comment.
+	// Quoted text, which can hold "/*" ("registry.terraform.io/*/*") or "//",
+	// or else a comment.
+	quotedOrComment = regexp.MustCompile(`"(?:\\.|[^"\\\n])*"|#[^\n]*|//[^\n]*|(?s:/\*.*?\*/)`)
+	// A block at the start of a line.
 	helperBlock = regexp.MustCompile(`(?m)^[ \t]*credentials_helper[ \t]+"?([^"\s{]+)`)
 	// What we can put in a quoted string without escaping it.
 	profileName = regexp.MustCompile(`^[A-Za-z0-9_.@/+=:-][A-Za-z0-9_.@/+=: -]*$`)
@@ -41,7 +44,7 @@ func Run(o Options, out io.Writer) error {
 		return err
 	}
 	configured := false
-	if found := helperBlock.FindSubmatch(config); found != nil {
+	if found := helperBlock.FindSubmatch(withoutComments(config)); found != nil {
 		if name := string(found[1]); name != "registry" {
 			return fmt.Errorf("%s already uses the credentials helper %q, and Terraform allows only one", o.ConfigFile, name)
 		}
@@ -64,6 +67,15 @@ func Run(o Options, out io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(out, "Added the helper to %s\n", o.ConfigFile)
 	return nil
+}
+
+func withoutComments(config []byte) []byte {
+	return quotedOrComment.ReplaceAllFunc(config, func(match []byte) []byte {
+		if match[0] == '"' {
+			return match
+		}
+		return nil
+	})
 }
 
 func block(profile string) string {
