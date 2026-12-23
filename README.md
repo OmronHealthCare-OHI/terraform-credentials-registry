@@ -5,7 +5,8 @@ Lets Terraform download modules from the private registry at
 no password or token to manage.
 
 It is a [Terraform credentials helper](https://developer.hashicorp.com/terraform/cli/config/config-file#credentials-helpers)
-and a GitHub Actions action that sets it up.
+and a GitHub Actions action that sets it up. A second action
+[publishes modules](#publishing-a-module) to that registry.
 
 ## In GitHub Actions
 
@@ -50,6 +51,51 @@ This copies the helper to `~/.terraform.d/plugins` and adds it to
 download afterwards. To upgrade, do the same again.
 
 Without `--profile`, the helper uses whichever AWS credentials are active.
+
+## Publishing a module
+
+A module repository of Luscii or OmronHealthCare-OHI publishes each of its
+releases with this workflow:
+
+```yaml
+name: Publish
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to log in to the registry
+    steps:
+      - uses: actions/checkout@v7
+      - uses: OmronHealthCare-OHI/terraform-credentials-registry/publish@1
+```
+
+`OmronHealthCare-OHI/terraform-null-label` with the tag `1.2.0` then becomes
+version 1.2.0 of `registry.connectstudios.com/omron/label/null`. Luscii's modules
+start with `luscii/`.
+
+- **The repository is called `terraform-<system>-<name>`,** and the tag is the version, without a `v`.
+- **Only what is committed is published.** Leave files out with `export-ignore` in `.gitattributes`. `export-subst` has no effect.
+- **A published version never changes.** Running the job again is safe. To correct a version, release a new one.
+- **Pre-releases and template repositories** aren't published.
+- **The description and topics** come from the repository's page on GitHub.
+
+If the registry refuses the module, the job fails and says why. "Not authorized
+to perform sts:AssumeRoleWithWebIdentity" means that the job doesn't run on a
+version tag, or not in a `terraform-*` repository.
+
+| Input | Default |
+|---|---|
+| `stage` | `production`; the other one is `test` |
+| `module` | `<name>/<system>` from the repository's name |
+| `version` | the tag the job runs on |
+| `directory` | the whole repository |
 
 ## When it doesn't work
 

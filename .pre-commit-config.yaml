@@ -17,6 +17,7 @@ repos:
       - id: check-github-workflows
         args: ["--verbose"]
       - id: check-github-actions
+        files: (^|/)action\.yml$
       - id: check-dependabot
   - repo: local
     hooks:
@@ -24,5 +25,5 @@ repos:
         name: Go vet and tests
         entry: sh -c 'go vet ./... && go test ./...'
         language: system
-        files: '(\.go$|^go\.(mod|sum)$)'
+        files: '(\.go$|^go\.(mod|sum)$|\.sh$)'
         pass_filenames: false
