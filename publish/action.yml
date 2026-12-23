@@ -1,0 +1,68 @@
+name: Publish to the Connect Studios registry
+description: >-
+  Publish the Terraform module in this repository to
+  registry.connectstudios.com, as the version in the tag the job runs on.
+author: OmronHealthCare-OHI
+branding:
+  icon: upload
+  color: purple
+
+inputs:
+  stage:
+    description: The registry to publish to, production or test.
+    default: production
+  module:
+    description: >-
+      The module's name and system, such as label/null. By default they come from
+      the repository's name, terraform-<system>-<name>.
+    default: ""
+  version:
+    description: The version to publish. By default the tag the job runs on.
+    default: ""
+  directory:
+    description: The module's directory. By default the whole repository.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - if: github.event.release.prerelease
+      shell: bash
+      run: echo "::notice::This is a pre-release, so it isn't published to the registry."
+
+    # Before the login, so that everything that can go wrong here does so
+    # without AWS credentials.
+    - id: pack
+      if: ${{ !github.event.release.prerelease }}
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        MODULE: ${{ inputs.module }}
+        VERSION: ${{ inputs.version }}
+        DIRECTORY: ${{ inputs.directory }}
+      run: '"$GITHUB_ACTION_PATH/pack.sh"'
+
+    # The credentials only go to the next step. The rest of the job keeps the
+    # ones it has, and they aren't used here.
+    - id: login
+      if: ${{ !github.event.release.prerelease }}
+      uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+      with:
+        role-to-assume: ${{ steps.pack.outputs.role }}
+        aws-region: eu-west-1
+        role-duration-seconds: 900
+        output-credentials: true
+        output-env-credentials: false
+        translate-env-variables: false
+
+    - if: ${{ !github.event.release.prerelease }}
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ steps.login.outputs.aws-access-key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ steps.login.outputs.aws-secret-access-key }}
+        AWS_SESSION_TOKEN: ${{ steps.login.outputs.aws-session-token }}
+        AWS_REGION: eu-west-1
+        PACKED: ${{ steps.pack.outputs.directory }}
+        BUCKET: ${{ steps.pack.outputs.bucket }}
+        FUNCTION: ${{ steps.pack.outputs.function }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'

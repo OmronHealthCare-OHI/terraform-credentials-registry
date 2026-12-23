@@ -15,8 +15,8 @@ concurrency:
 permissions: {}
 
 jobs:
-  # The helper's tests, one of which runs the real Terraform. On the oldest Go
-  # that go.mod allows, and on the newest.
+  # The tests of the helper and of the publish action, one of which runs the
+  # real Terraform. On the oldest Go that go.mod allows, and on the newest.
   test:
     runs-on: ubuntu-latest
     permissions:
@@ -65,7 +65,7 @@ jobs:
       - run: go vet ./...
       - run: go mod tidy -diff
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh publish/*.sh
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0

@@ -1,9 +1,11 @@
 version: 2
 # Every consumer runs what is pinned here, so a bump is a release.
 updates:
-  # The workflows. action.yml uses no other actions.
+  # The workflows and both actions.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/publish"
     labels:
       - dependencies
       - github_actions
