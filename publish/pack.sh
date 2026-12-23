@@ -54,8 +54,11 @@ objects=$(git rev-parse --path-format=absolute --git-path objects)
 (
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1
   git init --quiet --bare --template= "$packed/repository"
-  mkdir -p "$packed/repository/objects/info"
+  mkdir -p "$packed/repository/objects/info" "$packed/repository/info"
   echo "$objects" >"$packed/repository/objects/info/alternates"
+  # Overrules the commit's own .gitattributes. With export-subst, Git would fill
+  # in things that change by themselves, such as "3 days ago".
+  echo '* -export-subst' >"$packed/repository/info/attributes"
   clean_git() {
     git --git-dir="$packed/repository" --literal-pathspecs -c core.attributesFile=/dev/null -c tar.umask=0022 "$@"
   }

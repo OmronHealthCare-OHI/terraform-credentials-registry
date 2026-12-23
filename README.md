@@ -81,7 +81,7 @@ version 1.2.0 of `registry.connectstudios.com/omron/label/null`. Luscii's module
 start with `luscii/`.
 
 - **The repository is called `terraform-<system>-<name>`,** and the tag is the version, without a `v`.
-- **Only what is committed is published.** Leave files out with `export-ignore` in `.gitattributes`.
+- **Only what is committed is published.** Leave files out with `export-ignore` in `.gitattributes`. `export-subst` has no effect.
 - **A published version never changes.** Running the job again is safe. To correct a version, release a new one.
 - **Pre-releases and template repositories** aren't published.
 - **The description and topics** come from the repository's page on GitHub.

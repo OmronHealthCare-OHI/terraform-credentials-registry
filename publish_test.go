@@ -203,9 +203,10 @@ func TestPackingACommitAgainGivesTheSameContent(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// Git fills in the tags and branches of the commit, and leaves a file out,
+			// Git would fill in the commit's tags and its age, and leaves a file out,
 			// also when only the directory is packed.
-			write(filepath.Join(dir, "demo", "refs.txt"), "$Format:%D$\n")
+			const unfilled = "$Format:%D, %cr$\n"
+			write(filepath.Join(dir, "demo", "refs.txt"), unfilled)
 			write(filepath.Join(dir, "demo", "notes.txt"), "not for the module\n")
 			write(filepath.Join(dir, ".gitattributes"), "refs.txt export-subst\nnotes.txt export-ignore\n")
 			// Committed all the same, so it belongs to the module.
@@ -222,6 +223,11 @@ func TestPackingACommitAgainGivesTheSameContent(t *testing.T) {
 			}[directory]
 			if names != want {
 				t.Errorf("packed %s, want %s", names, want)
+			}
+			for name, file := range files {
+				if strings.HasSuffix(name, "refs.txt") && !strings.HasSuffix(file, " "+unfilled) {
+					t.Errorf("%s was changed to %q", name, file)
+				}
 			}
 
 			// Everything that isn't in the commit differs the second time.
