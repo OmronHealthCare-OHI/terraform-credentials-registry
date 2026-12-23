@@ -11,6 +11,11 @@ updates:
       - github_actions
     schedule:
       interval: "monthly"
+    ignore:
+      # Version 8 refuses the change-template of the organization's shared
+      # release-drafter.yml. Remove this once that supports version 8.
+      - dependency-name: "release-drafter/release-drafter"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "gomod"
     directory: "/"
     labels:
