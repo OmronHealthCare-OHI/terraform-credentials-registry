@@ -43,12 +43,22 @@ directory=${DIRECTORY:-}
 tree=$GITHUB_SHA${directory:+:$directory}
 [[ $(git cat-file -t "$tree" 2>/dev/null) =~ ^(commit|tree)$ ]] || fail "there is no directory $directory in this commit"
 
-# What is committed, not what is in the working directory. The time and the
-# permissions are fixed, so that packing the same commit again gives the same
-# content: the registry accepts that, and refuses anything else.
+# What is committed, not what is in the working directory. Packing the same
+# commit again must give the same content: the registry accepts that, and
+# refuses anything else. So the time and the permissions are fixed, and Git packs
+# from an empty repository that borrows this one's commits. Settings, attributes
+# and tags that aren't in the commit then can't change anything.
 packed=$(mktemp -d "$RUNNER_TEMP/publish.XXXXXX")
-git -c tar.umask=0022 archive --format=tar --mtime="$(git show -s --format=%cI "$GITHUB_SHA")" "$tree" |
-  gzip -n >"$packed/module.tar.gz"
+time=$(git show -s --format=%cI "$GITHUB_SHA")
+objects=$(git rev-parse --path-format=absolute --git-path objects)
+(
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1
+  git init --quiet --bare --template= "$packed/repository"
+  mkdir -p "$packed/repository/objects/info"
+  echo "$objects" >"$packed/repository/objects/info/alternates"
+  git --git-dir="$packed/repository" -c core.attributesFile=/dev/null -c tar.umask=0022 \
+    archive --format=tar --mtime="$time" "$tree"
+) | gzip -n >"$packed/module.tar.gz"
 if command -v sha256sum >/dev/null; then sha=sha256sum; else sha="shasum -a 256"; fi
 archive_sha256=$($sha <"$packed/module.tar.gz" | cut -d ' ' -f 1)
 

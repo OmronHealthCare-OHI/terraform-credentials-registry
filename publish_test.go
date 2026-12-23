@@ -195,17 +195,47 @@ func TestPackTakesOnlyWhatIsCommitted(t *testing.T) {
 
 // The registry only accepts a version again when its content is the same.
 func TestPackingACommitAgainGivesTheSameContent(t *testing.T) {
-	dir, env := moduleRepository(t)
 	for _, directory := range []string{"", "demo"} {
-		env["DIRECTORY"] = directory
-		first, _ := unpacked(t, pack(t, dir, env))
-		// Without a fixed time, a directory gets the current one, in seconds.
-		time.Sleep(1100 * time.Millisecond)
-		git(t, dir, "config", "tar.umask", "0077")
-		env["TZ"] = "Asia/Tokyo"
-		if second, _ := unpacked(t, pack(t, dir, env)); !bytes.Equal(first, second) {
-			t.Errorf("directory %q: the content differs", directory)
-		}
+		t.Run("directory "+directory, func(t *testing.T) {
+			dir, env := moduleRepository(t)
+			write := func(path, content string) {
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Git fills in the tags and branches of the commit, and leaves a file out.
+			write(filepath.Join(dir, "demo", "refs.txt"), "$Format:%D$\n")
+			write(filepath.Join(dir, "demo", "notes.txt"), "not for the module\n")
+			write(filepath.Join(dir, ".gitattributes"), "refs.txt export-subst\nnotes.txt export-ignore\n")
+			git(t, dir, "add", ".gitattributes", "demo")
+			git(t, dir, "commit", "--quiet", "--message", "attributes")
+			env["GITHUB_SHA"] = git(t, dir, "rev-parse", "HEAD")
+			env["DIRECTORY"] = directory
+			first, files := unpacked(t, pack(t, dir, env))
+			for name := range files {
+				if directory == "" && strings.HasSuffix(name, "notes.txt") {
+					t.Error("packed a file that the commit leaves out")
+				}
+			}
+
+			// Everything that isn't in the commit differs the second time.
+			// Without a fixed time, a directory gets the current one, in seconds.
+			time.Sleep(1100 * time.Millisecond)
+			env["TZ"] = "Asia/Tokyo"
+			git(t, dir, "tag", "1.2.0")
+			git(t, dir, "config", "tar.umask", "0077")
+			if err := os.MkdirAll(filepath.Join(dir, ".git", "info"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(filepath.Join(dir, ".git", "info", "attributes"), "main.tf export-ignore\ndemo.tf export-ignore\n")
+			home := t.TempDir()
+			write(filepath.Join(home, "attributes"), "*.tf export-ignore\n")
+			write(filepath.Join(home, "config"), "[core]\n\tattributesFile = "+filepath.Join(home, "attributes")+"\n\tautocrlf = true\n")
+			env["GIT_CONFIG_GLOBAL"] = filepath.Join(home, "config")
+			if second, files := unpacked(t, pack(t, dir, env)); !bytes.Equal(first, second) {
+				t.Errorf("the content differs; packed %q", files)
+			}
+		})
 	}
 }
 
