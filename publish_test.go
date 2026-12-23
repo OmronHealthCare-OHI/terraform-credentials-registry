@@ -203,19 +203,25 @@ func TestPackingACommitAgainGivesTheSameContent(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// Git fills in the tags and branches of the commit, and leaves a file out.
+			// Git fills in the tags and branches of the commit, and leaves a file out,
+			// also when only the directory is packed.
 			write(filepath.Join(dir, "demo", "refs.txt"), "$Format:%D$\n")
 			write(filepath.Join(dir, "demo", "notes.txt"), "not for the module\n")
 			write(filepath.Join(dir, ".gitattributes"), "refs.txt export-subst\nnotes.txt export-ignore\n")
-			git(t, dir, "add", ".gitattributes", "demo")
+			// Committed all the same, so it belongs to the module.
+			write(filepath.Join(dir, "demo", ".gitignore"), "refs.txt\n")
+			git(t, dir, "add", "--force", ".gitattributes", "demo")
 			git(t, dir, "commit", "--quiet", "--message", "attributes")
 			env["GITHUB_SHA"] = git(t, dir, "rev-parse", "HEAD")
 			env["DIRECTORY"] = directory
 			first, files := unpacked(t, pack(t, dir, env))
-			for name := range files {
-				if directory == "" && strings.HasSuffix(name, "notes.txt") {
-					t.Error("packed a file that the commit leaves out")
-				}
+			names := strings.Join(slices.Sorted(maps.Keys(files)), " ")
+			want := map[string]string{
+				"":     ".gitattributes demo/.gitignore demo/demo.tf demo/refs.txt main.tf",
+				"demo": ".gitignore demo.tf refs.txt",
+			}[directory]
+			if names != want {
+				t.Errorf("packed %s, want %s", names, want)
 			}
 
 			// Everything that isn't in the commit differs the second time.
@@ -377,7 +383,8 @@ func TestPublish(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, env := moduleRepository(t)
-			packed := pack(t, dir, env)["directory"]
+			outputs := pack(t, dir, env)
+			packed, hash := outputs["directory"], manifestOf(t, outputs)["archive_sha256"].(string)
 			fake := t.TempDir()
 			if err := os.WriteFile(filepath.Join(fake, "aws"), []byte(fakeAWS), 0o700); err != nil {
 				t.Fatal(err)
@@ -403,7 +410,7 @@ func TestPublish(t *testing.T) {
 				uploads + ".tar.gz --body " + packed + "/module.tar.gz",
 				uploads + ".json --body " + packed + "/manifest.json",
 				`lambda invoke --function-name publish:live --cli-binary-format raw-in-base64-out ` +
-					`--payload {"namespace":"omron","name":"label","system":"null","version":"1.2.0"} ` +
+					`--payload {"namespace":"omron","name":"label","system":"null","version":"1.2.0","archive_sha256":"` + hash + `"} ` +
 					`--query FunctionError --output text ` + packed + "/answer.json",
 			}[:tc.calls]
 			if got := strings.Split(strings.TrimSpace(string(calls)), "\n"); !slices.Equal(got, want) {

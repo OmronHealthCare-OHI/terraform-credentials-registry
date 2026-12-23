@@ -40,8 +40,8 @@ fi
 git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null ||
   fail "commit $GITHUB_SHA isn't here; run actions/checkout first"
 directory=${DIRECTORY:-}
-tree=$GITHUB_SHA${directory:+:$directory}
-[[ $(git cat-file -t "$tree" 2>/dev/null) =~ ^(commit|tree)$ ]] || fail "there is no directory $directory in this commit"
+[[ -z $directory || $(git cat-file -t "$GITHUB_SHA:$directory" 2>/dev/null) == tree ]] ||
+  fail "there is no directory $directory in this commit"
 
 # What is committed, not what is in the working directory. Packing the same
 # commit again must give the same content: the registry accepts that, and
@@ -56,8 +56,19 @@ objects=$(git rev-parse --path-format=absolute --git-path objects)
   git init --quiet --bare --template= "$packed/repository"
   mkdir -p "$packed/repository/objects/info"
   echo "$objects" >"$packed/repository/objects/info/alternates"
-  git --git-dir="$packed/repository" -c core.attributesFile=/dev/null -c tar.umask=0022 \
-    archive --format=tar --mtime="$time" "$tree"
+  clean_git() {
+    git --git-dir="$packed/repository" --literal-pathspecs -c core.attributesFile=/dev/null -c tar.umask=0022 "$@"
+  }
+  tree=$GITHUB_SHA
+  if [[ -n $directory ]]; then
+    # By way of files, because only an archive of the whole commit follows the
+    # .gitattributes above the directory.
+    mkdir "$packed/files"
+    clean_git archive --format=tar "$GITHUB_SHA" "$directory" | tar -xf - -C "$packed/files"
+    clean_git --work-tree="$packed/files/$directory" add --all --force
+    tree=$(clean_git write-tree)
+  fi
+  clean_git archive --format=tar --mtime="$time" "$tree"
 ) | gzip -n >"$packed/module.tar.gz"
 if command -v sha256sum >/dev/null; then sha=sha256sum; else sha="shasum -a 256"; fi
 archive_sha256=$($sha <"$packed/module.tar.gz" | cut -d ' ' -f 1)

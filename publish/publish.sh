@@ -12,12 +12,14 @@ version=$(jq -r .version "$manifest")
 upload() { # <file> <extension>
   aws s3api put-object --bucket "$BUCKET" --key "terraform/modules/$module/$version.$2" --body "$1" >/dev/null
 }
+# Another job can upload the same version at the same time. The hash tells the
+# registry which of the two this job asks for.
 upload "$PACKED/module.tar.gz" tar.gz
 upload "$manifest" json
 
 answer=$PACKED/answer.json
 failed=$(aws lambda invoke --function-name "$FUNCTION" --cli-binary-format raw-in-base64-out \
-  --payload "$(jq -c '{namespace, name, system, version}' "$manifest")" \
+  --payload "$(jq -c '{namespace, name, system, version, archive_sha256}' "$manifest")" \
   --query FunctionError --output text "$answer")
 if [[ $failed != None ]]; then
   echo "::error::The registry couldn't publish $module $version. Run this job again: that is safe, and completes what is missing."
