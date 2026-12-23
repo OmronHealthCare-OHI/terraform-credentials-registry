@@ -83,7 +83,7 @@ start with `luscii/`.
 - **The repository is called `terraform-<system>-<name>`,** and the tag is the version, without a `v`.
 - **Only what is committed is published.** Leave files out with `export-ignore` in `.gitattributes`.
 - **A published version never changes.** Running the job again is safe. To correct a version, release a new one.
-- **A pre-release isn't published.**
+- **Pre-releases and template repositories** aren't published.
 - **The description and topics** come from the repository's page on GitHub.
 
 If the registry refuses the module, the job fails and says why. "Not authorized
