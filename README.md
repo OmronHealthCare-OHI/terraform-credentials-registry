@@ -32,6 +32,22 @@ steps:
 - With `hashicorp/setup-terraform`, run this action after it.
 - Linux and macOS runners only.
 
+### In a job without an AWS role
+
+A job that only validates or tests often has no AWS role. Use the registry's
+reader role there. Every workflow in Luscii and OmronHealthCare-OHI may use it,
+and it can do nothing in AWS except log in to the registry:
+
+```yaml
+  - uses: aws-actions/configure-aws-credentials@v6
+    with:
+      role-to-assume: arn:aws:iam::988492303533:role/services/shared-terraform-registry/omron-eu-prd-terraform-registry-reader
+      aws-region: eu-west-1
+  - uses: OmronHealthCare-OHI/terraform-credentials-registry@1
+```
+
+The job still needs `id-token: write`.
+
 ## On your laptop
 
 1. Download the helper. This is for a Mac with Apple silicon; the other files end in `darwin_amd64`, `linux_amd64` and `linux_arm64`.
