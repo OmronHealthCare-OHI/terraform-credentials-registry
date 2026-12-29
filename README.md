@@ -68,6 +68,20 @@ download afterwards. To upgrade, do the same again.
 
 Without `--profile`, the helper uses whichever AWS credentials are active.
 
+### For Checkov
+
+If you let Checkov download external modules, it doesn't use Terraform's login.
+It then skips the modules from our registry, **and still passes**. Give it a
+token of its own, on every run:
+
+```bash
+TF_HOST_NAME=registry.connectstudios.com \
+TF_REGISTRY_TOKEN="$(~/.terraform.d/plugins/terraform-credentials-registry --profile <profile> token registry.connectstudios.com)" \
+pre-commit run checkov --all-files
+```
+
+In a workflow, run the action first, and leave out `--profile <profile>`.
+
 ## Publishing a module
 
 A module repository of Luscii or OmronHealthCare-OHI publishes each of its
