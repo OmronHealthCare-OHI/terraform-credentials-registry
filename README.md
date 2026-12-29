@@ -72,13 +72,15 @@ Without `--profile`, the helper uses whichever AWS credentials are active.
 
 If Checkov downloads external modules itself, it doesn't use Terraform's login.
 It then skips the modules from our registry, **and still passes**. Let Terraform
-download them instead, and Checkov read them from disk:
+download them first. Checkov then reads ours from disk, and still downloads
+public modules itself:
 
 ```bash
 terraform -chdir=<folder> init -backend=false &&
-  CHECKOV_EXPERIMENTAL_TERRAFORM_MANAGED_MODULES=true DOWNLOAD_EXTERNAL_MODULES=false pre-commit run checkov --all-files
+  CHECKOV_EXPERIMENTAL_TERRAFORM_MANAGED_MODULES=true DOWNLOAD_EXTERNAL_MODULES=true pre-commit run checkov --all-files
 ```
 
+- **Pin our modules to an exact version,** like `version = "2.0.3"`. With a range like `~> 2.0`, Checkov doesn't recognise the module that Terraform downloaded, and skips it.
 - **Let Checkov scan that same folder,** with `-d <folder>` in the hook. If it scans the whole repository, it doesn't find the modules and skips them.
 - **The setting is experimental.** A Checkov upgrade can change it, so test it again then.
 - **Don't use Checkov's `TF_REGISTRY_TOKEN`.** Checkov sends that token to every registry it downloads from, `registry.terraform.io` too.
