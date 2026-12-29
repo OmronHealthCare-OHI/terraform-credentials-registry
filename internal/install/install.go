@@ -67,6 +67,28 @@ func Run(o Options, out io.Writer) error {
 	return nil
 }
 
+// SavedArgs returns the args that configFile gives this helper. There are none
+// when the helper isn't installed.
+func SavedArgs(configFile string) ([]string, error) {
+	text, err := os.ReadFile(configFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The same shape as in Terraform's own code.
+	var config struct {
+		Helpers map[string]struct {
+			Args []string `hcl:"args"`
+		} `hcl:"credentials_helper"`
+	}
+	if err := hcl.Unmarshal(text, &config); err != nil {
+		return nil, fmt.Errorf("%s: %w", configFile, err)
+	}
+	return config.Helpers["registry"].Args, nil
+}
+
 // activeHelpers returns the names of the helpers Terraform sees in its CLI
 // configuration. It uses the parser Terraform itself uses for this file.
 func activeHelpers(config []byte) ([]string, error) {
