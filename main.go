@@ -175,6 +175,9 @@ func parseSavedOptions(flags *flag.FlagSet) error {
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%s has the wrong args for this helper: %w", file, err)
 	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("%s has the wrong args for this helper: %q is not an option", file, flags.Arg(0))
+	}
 	return nil
 }
 

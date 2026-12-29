@@ -71,8 +71,17 @@ Without `--profile`, the helper uses whichever AWS credentials are active.
 ### For an AI assistant
 
 The registry is also an MCP server: an assistant can find our modules there and
-read how to use them. Install the helper with a `--profile` first, then add the
-server. In Claude Code:
+read how to use them. It needs the helper with a profile. Did you install it
+without one? Installing again doesn't change that. Add the profile to the block in
+`~/.terraformrc` yourself:
+
+```hcl
+credentials_helper "registry" {
+  args = ["--profile", "<profile>"]
+}
+```
+
+Then add the server. In Claude Code:
 
 ```bash
 claude mcp add-json --scope user connect-studios '{"type": "http", "url": "https://registry.connectstudios.com/mcp", "headersHelper": "~/.terraform.d/plugins/terraform-credentials-registry headers registry.connectstudios.com"}'

@@ -96,7 +96,9 @@ func TestHeaders(t *testing.T) {
 
 func TestHeadersWithABrokenConfiguration(t *testing.T) {
 	for name, config := range map[string]string{
-		"not HCL":        "credentials_helper \"registry\" {",
+		"not HCL": "credentials_helper \"registry\" {",
+		// Without the dashes, everything after it would be ignored.
+		"not an option":  "credentials_helper \"registry\" {\n  args = [\"profile\", \"omron-dev\"]\n}\n",
 		"unknown option": "credentials_helper \"registry\" {\n  args = [\"--region\", \"x\"]\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
