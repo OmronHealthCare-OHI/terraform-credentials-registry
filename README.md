@@ -70,22 +70,21 @@ Without `--profile`, the helper uses whichever AWS credentials are active.
 
 ### For Checkov
 
-If you let Checkov download external modules, it doesn't use Terraform's login.
-It then skips the modules from our registry, **and still passes**. Give it a
-token of its own, on every run:
+If Checkov downloads external modules itself, it doesn't use Terraform's login.
+It then skips the modules from our registry, **and still passes**. Let Terraform
+download them instead, and Checkov read them from disk:
 
 ```bash
-token="$(~/.terraform.d/plugins/terraform-credentials-registry --profile <profile> token registry.connectstudios.com)" &&
-  curl -fsS -o /dev/null -H "Authorization: Bearer $token" https://registry.connectstudios.com/terraform/v1/modules/omron/label/null/versions &&
-  TF_HOST_NAME=registry.connectstudios.com TF_REGISTRY_TOKEN="$token" pre-commit run checkov --all-files
+terraform -chdir=<folder> init -backend=false &&
+  CHECKOV_EXPERIMENTAL_TERRAFORM_MANAGED_MODULES=true DOWNLOAD_EXTERNAL_MODULES=false pre-commit run checkov --all-files
 ```
 
-The second line tries the token first. Checkov also passes when the registry
-refuses the token, for example because your AWS session has expired.
+- **Let Checkov scan that same folder,** with `-d <folder>` in the hook. If it scans the whole repository, it doesn't find the modules and skips them.
+- **The setting is experimental.** A Checkov upgrade can change it, so test it again then.
+- **Don't use Checkov's `TF_REGISTRY_TOKEN`.** Checkov sends that token to every registry it downloads from, `registry.terraform.io` too.
 
-In a workflow, run the action first, and leave out `--profile <profile>`. Make
-this the last command of its step, so that the step fails when one of the lines
-does.
+In a workflow, run the action first. Make this the last command of its step, so
+that the step also fails when `terraform init` does.
 
 ## Publishing a module
 
@@ -147,7 +146,8 @@ Terraform doesn't show why the helper failed. To see that, run it yourself:
 
 No output means that it can log in with that profile, unless the session has
 expired. Without `>/dev/null` it prints a token, for other tools that need one.
-Treat that as a password: it is valid for 15 minutes.
+Treat that as a password: it is valid for 15 minutes. Only give it to a tool that
+sends it to our registry and nowhere else.
 
 ## How it works
 
