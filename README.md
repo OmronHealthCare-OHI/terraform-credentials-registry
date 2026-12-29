@@ -68,6 +68,28 @@ download afterwards. To upgrade, do the same again.
 
 Without `--profile`, the helper uses whichever AWS credentials are active.
 
+### For an AI assistant
+
+The registry is also an MCP server: an assistant can find our modules there and
+read how to use them. Install the helper with a `--profile` first, then add the
+server. In Claude Code:
+
+```bash
+claude mcp add-json --scope user connect-studios '{"type": "http", "url": "https://registry.connectstudios.com/mcp", "headersHelper": "~/.terraform.d/plugins/terraform-credentials-registry headers registry.connectstudios.com"}'
+```
+
+In Codex, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.connect-studios]
+url = "https://registry.connectstudios.com/mcp"
+http_headers_helper = "/Users/<you>/.terraform.d/plugins/terraform-credentials-registry headers registry.connectstudios.com"
+```
+
+The assistant runs `headers` when it connects, and again when the login has
+expired. It logs in with the profile that `install` saved for Terraform. Don't
+rely on AWS keys in your environment: Claude Code can hide those from the command.
+
 ### For Checkov
 
 If Checkov downloads external modules itself, it doesn't use Terraform's login.
@@ -140,7 +162,8 @@ version tag, or not in a `terraform-*` repository.
 | `401 Unauthorized` | You aren't signed in to AWS, your session has expired, or the profile in `~/.terraformrc` is wrong |
 | `403 Forbidden` | Your AWS account isn't on the registry's list |
 
-Terraform doesn't show why the helper failed. To see that, run it yourself:
+Terraform and AI assistants don't show why the helper failed. To see that, run it
+yourself:
 
 ```bash
 ~/.terraform.d/plugins/terraform-credentials-registry --profile <profile> token registry.connectstudios.com >/dev/null

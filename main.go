@@ -32,6 +32,7 @@ Commands:
   install        set up Terraform to use this helper
   get <host>     answer Terraform's request for a login (Terraform runs this)
   token <host>   print a token that is valid for 15 minutes
+  headers <host> print the login as JSON, for an AI assistant's MCP client
   version        print the version
 
 Options:
@@ -66,7 +67,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, credentia
 	if len(rest) > 0 {
 		rest = rest[1:]
 	}
-	wants := map[string]int{"get": 1, "token": 1, "install": 0, "version": 0}
+	wants := map[string]int{"get": 1, "token": 1, "headers": 1, "install": 0, "version": 0}
 	if n, known := wants[command]; known && len(rest) != n {
 		return fmt.Errorf("%s takes %d argument(s) and got %d; options go before the command", command, n, len(rest))
 	}
@@ -93,6 +94,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, credentia
 		}
 		_, err = fmt.Fprintln(stdout, tok)
 		return err
+	case "headers":
+		if !token.IsRegistry(rest[0]) {
+			return fmt.Errorf("%q is not a Connect Studios registry", rest[0])
+		}
+		// Terraform passes the options that install saved. Here nobody does, so
+		// that everyone can use the same MCP configuration.
+		if *profile == "" {
+			if err := parseSavedOptions(flags); err != nil {
+				return err
+			}
+		}
+		tok, err := mint(ctx, credentials, *profile, rest[0])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(map[string]string{"Authorization": "Bearer " + tok})
 	case "install":
 		return runInstall(*profile, stdout)
 	case "version":
@@ -140,9 +157,31 @@ func runInstall(profile string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	file := os.Getenv("TF_CLI_CONFIG_FILE")
-	if file == "" {
-		file = filepath.Join(home, ".terraformrc")
-	}
+	file := terraformConfig(home)
 	return install.Run(install.Options{Executable: executable, Home: home, ConfigFile: file, Profile: profile}, stdout)
+}
+
+// parseSavedOptions reads the options that Terraform would run this helper with.
+func parseSavedOptions(flags *flag.FlagSet) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	file := terraformConfig(home)
+	args, err := install.SavedArgs(file)
+	if err != nil {
+		return err
+	}
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("%s has the wrong args for this helper: %w", file, err)
+	}
+	return nil
+}
+
+// terraformConfig is where Terraform keeps its CLI configuration.
+func terraformConfig(home string) string {
+	if file := os.Getenv("TF_CLI_CONFIG_FILE"); file != "" {
+		return file
+	}
+	return filepath.Join(home, ".terraformrc")
 }

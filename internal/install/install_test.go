@@ -75,6 +75,21 @@ func TestSecondInstallUpgradesAndKeepsTheConfig(t *testing.T) {
 	}
 }
 
+func TestSavedArgsAreWhatInstallWrote(t *testing.T) {
+	for profile, want := range map[string]string{"": "", "omron dev/a@b": "--profile|omron dev/a@b"} {
+		o := options(t)
+		o.Profile = profile
+		write(t, o.ConfigFile, "plugin_cache_dir = \"/cache\"\n")
+		if err := Run(o, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		args, err := SavedArgs(o.ConfigFile)
+		if err != nil || strings.Join(args, "|") != want {
+			t.Errorf("profile %q: args = %q, want %q (err = %v)", profile, args, want, err)
+		}
+	}
+}
+
 func TestInstallFromTheInstalledCopy(t *testing.T) {
 	o := options(t)
 	if err := Run(o, &bytes.Buffer{}); err != nil {
