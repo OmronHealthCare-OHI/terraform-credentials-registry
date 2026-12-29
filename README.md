@@ -84,13 +84,13 @@ credentials_helper "registry" {
 Then add the server. In Claude Code:
 
 ```bash
-claude mcp add-json --scope user connect-studios '{"type": "http", "url": "https://registry.connectstudios.com/mcp", "headersHelper": "~/.terraform.d/plugins/terraform-credentials-registry headers registry.connectstudios.com"}'
+claude mcp add-json --scope user terraform-registry '{"type": "http", "url": "https://registry.connectstudios.com/mcp", "headersHelper": "~/.terraform.d/plugins/terraform-credentials-registry headers registry.connectstudios.com"}'
 ```
 
 In Codex, in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.connect-studios]
+[mcp_servers.terraform-registry]
 url = "https://registry.connectstudios.com/mcp"
 http_headers_helper = "/Users/<you>/.terraform.d/plugins/terraform-credentials-registry headers registry.connectstudios.com"
 ```
