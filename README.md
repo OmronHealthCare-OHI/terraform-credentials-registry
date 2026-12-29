@@ -75,12 +75,17 @@ It then skips the modules from our registry, **and still passes**. Give it a
 token of its own, on every run:
 
 ```bash
-TF_HOST_NAME=registry.connectstudios.com \
-TF_REGISTRY_TOKEN="$(~/.terraform.d/plugins/terraform-credentials-registry --profile <profile> token registry.connectstudios.com)" \
-pre-commit run checkov --all-files
+token="$(~/.terraform.d/plugins/terraform-credentials-registry --profile <profile> token registry.connectstudios.com)" &&
+  curl -fsS -o /dev/null -H "Authorization: Bearer $token" https://registry.connectstudios.com/terraform/v1/modules/omron/label/null/versions &&
+  TF_HOST_NAME=registry.connectstudios.com TF_REGISTRY_TOKEN="$token" pre-commit run checkov --all-files
 ```
 
-In a workflow, run the action first, and leave out `--profile <profile>`.
+The second line tries the token first. Checkov also passes when the registry
+refuses the token, for example because your AWS session has expired.
+
+In a workflow, run the action first, and leave out `--profile <profile>`. Make
+this the last command of its step, so that the step fails when one of the lines
+does.
 
 ## Publishing a module
 
