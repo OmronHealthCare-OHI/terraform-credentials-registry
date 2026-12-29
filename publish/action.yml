@@ -34,6 +34,13 @@ runs:
         echo "::notice::Pre-releases and template repositories aren't published to the registry."
         echo "skip=true" >>"$GITHUB_OUTPUT"
 
+    - if: steps.skip.outputs.skip != 'true' && github.event_name == 'release'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.event.release.tag_name }}
+      run: '"$GITHUB_ACTION_PATH/check-release.sh"'
+
     # Before the login, so that everything that can go wrong here does so
     # without AWS credentials.
     - id: pack

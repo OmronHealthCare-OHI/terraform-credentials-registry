@@ -340,6 +340,56 @@ func TestPackRefuses(t *testing.T) {
 	}
 }
 
+// fakeGH stands in for the GitHub CLI. It gives the release and the commit of tag
+// 1.2.0, or nothing when that is empty, as GitHub does for a tag that is gone.
+const fakeGH = `#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2 $3" in
+  "api repos/OmronHealthCare-OHI/terraform-null-label/releases/tags/1.2.0 --jq") answer=$FAKE_RELEASE ;;
+  "api repos/OmronHealthCare-OHI/terraform-null-label/commits/refs/tags/1.2.0 --jq") answer=$FAKE_COMMIT ;;
+  *) echo "unexpected: $*" >&2; exit 2 ;;
+esac
+[[ -n $answer ]] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+jq -r "$4" <<<"$answer"
+`
+
+func TestCheckRelease(t *testing.T) {
+	const full, commit = `{"draft": false, "prerelease": false}`, `{"sha": "abc"}`
+	for name, tc := range map[string]struct {
+		release, commit string
+		want            string // empty when the run may go on
+	}{
+		"still the release":      {full, commit, ""},
+		"withdrawn":              {"", commit, "has no release any more"},
+		"a draft again":          {`{"draft": true, "prerelease": false}`, commit, "no longer a full release"},
+		"a pre-release now":      {`{"draft": false, "prerelease": true}`, commit, "no longer a full release"},
+		"on another commit":      {full, `{"sha": "def"}`, "on another commit now, def"},
+		"without a tag any more": {full, "", "didn't say which commit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := t.TempDir()
+			if err := os.WriteFile(filepath.Join(fake, "gh"), []byte(fakeGH), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			out, err := script(t, fake, "check-release.sh", map[string]string{
+				"PATH":              fake + ":" + os.Getenv("PATH"),
+				"GITHUB_REPOSITORY": "OmronHealthCare-OHI/terraform-null-label",
+				"GITHUB_SHA":        "abc", "TAG": "1.2.0",
+				"FAKE_RELEASE": tc.release, "FAKE_COMMIT": tc.commit,
+			})
+			if tc.want == "" {
+				if err != nil || out != "" {
+					t.Errorf("got %v and %q, want no complaint", err, out)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(out, "::error::") || !strings.Contains(out, tc.want) {
+				t.Errorf("got %v and %q, want an error with %q", err, out, tc.want)
+			}
+		})
+	}
+}
+
 // fakeAWS stands in for the AWS CLI. It writes down each call, keeps a copy of what
 // is uploaded, and gives the publish service's answer.
 const fakeAWS = `#!/usr/bin/env bash
