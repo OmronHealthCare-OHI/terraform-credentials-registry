@@ -15,8 +15,8 @@ concurrency:
 permissions: {}
 
 jobs:
-  # The tests of the helper and of the publish action, one of which runs the
-  # real Terraform. On the oldest Go that go.mod allows, and on the newest.
+  # The tests of the helper and of the publish action. One of them runs the real
+  # Terraform, and one the real Composer, which is on the runner. On the oldest Go that go.mod allows, and on the newest.
   test:
     runs-on: ubuntu-latest
     permissions:
@@ -38,8 +38,9 @@ jobs:
           terraform_wrapper: false
       - name: Tests
         env:
-          # Without Terraform its test must fail here, not skip.
+          # Without these, their tests must fail here, not skip.
           REQUIRE_TERRAFORM: "1"
+          REQUIRE_COMPOSER: "1"
         run: go test -race ./...
       - name: The release build
         run: |
