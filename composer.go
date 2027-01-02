@@ -23,14 +23,14 @@ const composerAuth = "COMPOSER_AUTH"
 // runComposer becomes the command in args, with a login for the registry in its
 // environment. It only returns if that failed. Because the command takes the
 // place of this process, its exit code, signals and terminal are its own.
-func runComposer(ctx context.Context, creds aws.Credentials, args []string) error {
+func runComposer(ctx context.Context, creds aws.Credentials, profile string, args []string) error {
 	path, err := exec.LookPath(args[0])
 	if err != nil {
 		return err
 	}
 	// Making a token doesn't ask AWS anything. With an expired login, Composer
 	// would ask for a username, which nobody has.
-	if err := checkLogin(ctx, creds); err != nil {
+	if err := checkLogin(ctx, creds, profile); err != nil {
 		return fmt.Errorf("AWS doesn't accept your login, or can't be reached; sign in to AWS again or choose another --profile: %w", err)
 	}
 	// A token only works on its own host, and Composer only sends it there. So
@@ -81,11 +81,12 @@ func addLogins(existing string, tokens map[string]string) (string, error) {
 	return string(all), err
 }
 
-// checkLogin asks AWS whose credentials these are.
-func checkLogin(ctx context.Context, creds aws.Credentials) error {
+// checkLogin asks AWS whose credentials these are. It needs the profile for its
+// other settings, and because the SDK otherwise reads the one in AWS_PROFILE.
+func checkLogin(ctx context.Context, creds aws.Credentials, profile string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(token.Region),
+	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(token.Region), config.WithSharedConfigProfile(profile),
 		config.WithCredentialsProvider(aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) { return creds, nil })))
 	if err != nil {
 		return err

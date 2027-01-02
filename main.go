@@ -126,7 +126,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, credentia
 		if err != nil {
 			return fmt.Errorf("no AWS credentials to log in with; sign in to AWS or choose a --profile: %w", err)
 		}
-		return runComposer(ctx, creds, rest[1:])
+		return runComposer(ctx, creds, *profile, rest[1:])
 	case "install":
 		return runInstall(*profile, stdout)
 	case "version":

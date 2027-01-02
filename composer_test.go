@@ -123,6 +123,16 @@ func TestComposerAddsTheLogins(t *testing.T) {
 	}
 }
 
+// An AWS_PROFILE that doesn't exist doesn't matter when another one is chosen.
+func TestComposerOnlyUsesTheChosenProfile(t *testing.T) {
+	run, home := helperFor(t, http.StatusOK)
+	write(t, filepath.Join(home, "config"), "[profile chosen]\naws_access_key_id = AKIDEXAMPLE\naws_secret_access_key = not-a-real-secret\n")
+	env := []string{"AWS_PROFILE=missing", "AWS_CONFIG_FILE=" + filepath.Join(home, "config"), "AWS_ACCESS_KEY_ID=", "AWS_SECRET_ACCESS_KEY="}
+	if out, errs, code := output(t, run(env, "--profile", "chosen", "composer", "--", "echo", "started")); code != 0 || out != "started\n" {
+		t.Errorf("exit code = %d, stdout = %q, stderr = %q", code, out, errs)
+	}
+}
+
 // Nothing starts without a login, and no message shows what is in COMPOSER_AUTH.
 func TestComposerStops(t *testing.T) {
 	start := []string{"composer", "--", "touch", "started"}
