@@ -16,7 +16,8 @@ permissions: {}
 
 jobs:
   # The tests of the helper and of the publish action. One of them runs the real
-  # Terraform, and one the real Composer, which is on the runner. On the oldest Go that go.mod allows, and on the newest.
+  # Terraform, and two the real Composer, which is on the runner. On the oldest Go
+  # that go.mod allows, and on the newest.
   test:
     runs-on: ubuntu-latest
     permissions:
