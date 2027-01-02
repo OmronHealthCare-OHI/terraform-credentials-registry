@@ -1,8 +1,8 @@
 # terraform-credentials-registry
 
-Lets Terraform download modules from the private registry at
-`registry.connectstudios.com`, using the AWS identity you already have. There is
-no password or token to manage.
+Lets Terraform download modules, and [Composer](#for-composer) PHP packages, from
+the private registry at `registry.connectstudios.com`, using the AWS identity you
+already have. There is no password or token to manage.
 
 It is a [Terraform credentials helper](https://developer.hashicorp.com/terraform/cli/config/config-file#credentials-helpers)
 and a GitHub Actions action that sets it up. A second action
@@ -99,6 +99,72 @@ http_headers_helper = "/Users/<you>/.terraform.d/plugins/terraform-credentials-r
 The assistant runs `headers` when it connects, and again when the login has
 expired. It logs in with the profile that `install` saved for Terraform. Don't
 rely on AWS keys in your environment: Claude Code can hide those from the command.
+
+### For Composer
+
+The registry also has PHP packages. The first time:
+
+1. Install the helper, as above.
+2. Add the registry to your project's `composer.json`, if it isn't there yet:
+
+   ```json
+   {
+     "repositories": [
+       { "type": "composer", "url": "https://registry.connectstudios.com/composer" },
+       { "type": "composer", "url": "https://repo.packagist.org", "exclude": ["luscii/*", "omron/*"] },
+       { "packagist.org": false }
+     ]
+   }
+   ```
+
+   The last two lines keep Composer from looking for our packages on Packagist.
+   Anyone can publish a package there, also under a name that our registry doesn't
+   have yet, or that you mistyped.
+
+After that, sign in to AWS and put the helper in front of any command that runs
+Composer, also if that is a script:
+
+```bash
+~/.terraform.d/plugins/terraform-credentials-registry composer -- composer install
+```
+
+The command gets a login in the variable `COMPOSER_AUTH`. Logins that are already
+in there stay. Everything else works as if you ran the command yourself, such as
+its exit code and Ctrl+C. You only need the helper when Composer contacts the
+registry, not for `composer dump-autoload`.
+
+- **It logs in with the profile that `install` saved,** or with the one in `--profile`: `… --profile <name> composer -- composer install`. Without either, it uses the active AWS credentials.
+- **The login works for 15 minutes,** and isn't shown or saved. If a download takes longer, run the command again.
+- **It works for production and `test`.** For `test`, use `https://registry.test.connectstudios.com/composer` in `composer.json`.
+- **Don't run a command that prints its environment.** While it runs, other programs of your own user can read the login too.
+
+**In a container,** Composer only sees the login if you pass the variable on. With
+Docker Compose, add `COMPOSER_AUTH` to the service's `environment`, without a
+value. The container's settings then hold the login until you remove the
+container, so use `docker compose run --rm`. And `docker compose config` shows it.
+
+**When you build an image,** pass it on as a secret. A build argument would stay in
+the image:
+
+```yaml
+services:
+  app:
+    build:
+      context: .
+      secrets: [composer_auth]
+secrets:
+  composer_auth:
+    environment: COMPOSER_AUTH
+```
+
+```dockerfile
+# syntax=docker/dockerfile:1
+RUN --mount=type=secret,id=composer_auth,env=COMPOSER_AUTH composer install
+```
+
+```bash
+~/.terraform.d/plugins/terraform-credentials-registry composer -- docker compose build
+```
 
 ### For Checkov
 
@@ -208,7 +274,7 @@ The same action publishes a package for Composer.
 
 ## When it doesn't work
 
-| Terraform says | Usually |
+| Terraform or Composer says | Usually |
 |---|---|
 | `401 Unauthorized` | You aren't signed in to AWS, your session has expired, or the profile in `~/.terraformrc` is wrong |
 | `403 Forbidden` | Your AWS account isn't on the registry's list |
@@ -241,8 +307,8 @@ The registry sends the request to AWS and learns which account signed it.
 go test ./...
 ```
 
-One test runs the real Terraform and is skipped when there is none. In CI it
-always runs.
+Some tests run the real Terraform or Composer, and are skipped when there is none.
+In CI they always run.
 
 A merge to `main` updates the draft release. Publishing it builds the archives,
 attaches them, and then moves the tags `1`, `1.x` and `latest`. A tag never moves

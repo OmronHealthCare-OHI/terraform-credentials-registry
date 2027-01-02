@@ -1,5 +1,5 @@
-// terraform-credentials-registry logs Terraform in to the Connect Studios
-// registry with the caller's AWS identity.
+// terraform-credentials-registry logs Terraform and Composer in to the Connect
+// Studios registry with the caller's AWS identity.
 package main
 
 import (
@@ -24,7 +24,7 @@ import (
 // Set by the release build.
 var version = "dev"
 
-const usage = `Logs Terraform in to the Connect Studios registry with your AWS identity.
+const usage = `Logs Terraform and Composer in to the Connect Studios registry with your AWS identity.
 
 Usage: terraform-credentials-registry [--profile <name>] <command>
 
@@ -33,6 +33,8 @@ Commands:
   get <host>     answer Terraform's request for a login (Terraform runs this)
   token <host>   print a token that is valid for 15 minutes
   headers <host> print the login as JSON, for an AI assistant's MCP client
+  composer -- <command>
+                 run a command that uses Composer, with a login of 15 minutes
   version        print the version
 
 Options:
@@ -110,6 +112,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, credentia
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(map[string]string{"Authorization": "Bearer " + tok})
+	case "composer":
+		if len(rest) < 2 || rest[0] != "--" {
+			return errors.New("composer takes a command after --, like: composer -- composer install; options go before composer")
+		}
+		// As for headers: log in with the profile that install saved.
+		if *profile == "" {
+			if err := parseSavedOptions(flags); err != nil {
+				return err
+			}
+		}
+		creds, err := credentials(ctx, *profile)
+		if err != nil {
+			return fmt.Errorf("no AWS credentials to log in with; sign in to AWS or choose a --profile: %w", err)
+		}
+		return runComposer(ctx, creds, rest[1:])
 	case "install":
 		return runInstall(*profile, stdout)
 	case "version":
