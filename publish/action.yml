@@ -1,6 +1,6 @@
 name: Publish to the Connect Studios registry
 description: >-
-  Publish the Terraform module in this repository to
+  Publish the Terraform module or PHP package in this repository to
   registry.connectstudios.com, as the version in the tag the job runs on.
 author: OmronHealthCare-OHI
 branding:
@@ -16,17 +16,24 @@ inputs:
       The module's name and system, such as label/null. By default they come from
       the repository's name, terraform-<system>-<name>.
     default: ""
+  package:
+    description: >-
+      The name of a PHP package, such as luscii/demo, to publish that instead of
+      a module. The registry has to know the repository that publishes it.
+    default: ""
   version:
-    description: The version to publish. By default the tag the job runs on.
+    description: >-
+      The version to publish. By default the tag the job runs on, for a PHP
+      package without php- in front of it.
     default: ""
   directory:
-    description: The module's directory. By default the whole repository.
+    description: The directory to publish. By default the whole repository.
     default: ""
 
 runs:
   using: composite
   steps:
-    # A template has the same workflow as the modules that are made from it.
+    # A template has the same workflow as the repositories that are made from it.
     - id: skip
       if: github.event.release.prerelease || github.event.repository.is_template
       shell: bash
@@ -49,6 +56,7 @@ runs:
       env:
         STAGE: ${{ inputs.stage }}
         MODULE: ${{ inputs.module }}
+        PACKAGE: ${{ inputs.package }}
         VERSION: ${{ inputs.version }}
         DIRECTORY: ${{ inputs.directory }}
       run: '"$GITHUB_ACTION_PATH/pack.sh"'

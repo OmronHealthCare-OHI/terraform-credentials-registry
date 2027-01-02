@@ -6,7 +6,8 @@ no password or token to manage.
 
 It is a [Terraform credentials helper](https://developer.hashicorp.com/terraform/cli/config/config-file#credentials-helpers)
 and a GitHub Actions action that sets it up. A second action
-[publishes modules](#publishing-a-module) to that registry.
+[publishes modules](#publishing-a-module) and [PHP packages](#publishing-a-php-package)
+to that registry.
 
 ## In GitHub Actions
 
@@ -161,8 +162,49 @@ version tag, or not in a `terraform-*` repository.
 |---|---|
 | `stage` | `production`; the other one is `test` |
 | `module` | `<name>/<system>` from the repository's name |
+| `package` | none; the name of a [PHP package](#publishing-a-php-package), to publish that instead |
 | `version` | the tag the job runs on |
 | `directory` | the whole repository |
+
+## Publishing a PHP package
+
+The same action publishes a package for Composer.
+
+1. **Arrange the role first.** The registry has one for each package, and only lets the package's own repository use it. Add it [in the registry](https://github.com/OmronHealthCare-OHI/shared-terraform-registry#php-packages).
+2. Add this workflow to the package's repository:
+
+   ```yaml
+   name: Publish the PHP package
+   on:
+     release:
+       types: [published]
+
+   permissions: {}
+
+   jobs:
+     publish:
+       # Not for the releases of other packages in this repository.
+       if: startsWith(github.event.release.tag_name, 'php-')
+       runs-on: ubuntu-latest
+       permissions:
+         contents: read
+         id-token: write # to log in to the registry
+       steps:
+         - uses: actions/checkout@v7
+         - uses: OmronHealthCare-OHI/terraform-credentials-registry/publish@1
+           with:
+             package: luscii/demo
+             directory: php
+   ```
+
+3. Publish a release with the tag `php-1.2.0`. It becomes version 1.2.0 of `luscii/demo`.
+
+- **Every version is final.** To correct one, release a new one. Running the job again is safe, as it is for a module.
+- **`package` is the `name` in `composer.json`.** It starts with `luscii/` for a repository of Luscii, and with `omron/` for one of OmronHealthCare-OHI.
+- **`directory` is the folder with `composer.json`.** Leave it out when that is the root of the repository.
+- **The version is three numbers.** Leave `version` out of `composer.json`. If it's there, it has to be the same.
+- **`composer validate` has to pass.** Warnings are fine, errors aren't: one wrong version constraint would stop Composer from reading the package's other versions too. The runner needs Composer, which GitHub's Ubuntu runners have. Nothing from the package is run.
+- **The job can't use a GitHub Environment.** The registry then can't see which tag it runs on, and refuses the login.
 
 ## When it doesn't work
 

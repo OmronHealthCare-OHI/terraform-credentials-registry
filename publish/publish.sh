@@ -6,11 +6,13 @@ set -euo pipefail
 unset AWS_PROFILE # one that the job uses for something else
 
 manifest=$PACKED/manifest.json
-module=$(jq -r '"\(.namespace)/\(.name)/\(.system)"' "$manifest")
+# A PHP package has a vendor, in the place of a module's namespace and system.
+address=$(jq -r 'if .vendor then [.vendor, .name] else [.namespace, .name, .system] end | join("/")' "$manifest")
+place=$(jq -r 'if .vendor then "composer/packages" else "terraform/modules" end' "$manifest")
 version=$(jq -r .version "$manifest")
 
 upload() { # <file> <extension>
-  aws s3api put-object --bucket "$BUCKET" --key "terraform/modules/$module/$version.$2" --body "$1" >/dev/null
+  aws s3api put-object --bucket "$BUCKET" --key "$place/$address/$version.$2" --body "$1" >/dev/null
 }
 # Another job can upload the same version at the same time. The hash tells the
 # registry which of the two this job asks for.
@@ -19,20 +21,20 @@ upload "$manifest" json
 
 answer=$PACKED/answer.json
 failed=$(aws lambda invoke --function-name "$FUNCTION" --cli-binary-format raw-in-base64-out \
-  --payload "$(jq -c '{namespace, name, system, version, archive_sha256}' "$manifest")" \
+  --payload "$(jq -c '{vendor, namespace, name, system, version, archive_sha256} | del(.[] | nulls)' "$manifest")" \
   --query FunctionError --output text "$answer")
 if [[ $failed != None ]]; then
-  echo "::error::The registry couldn't publish $module $version. Run this job again: that is safe, and completes what is missing."
+  echo "::error::The registry couldn't publish $address $version. Run this job again: that is safe, and completes what is missing."
   exit 1
 fi
 
 case $(jq -r .status "$answer") in
-  published) message="Published $module $version." ;;
-  unchanged) message="$module $version was already published, exactly like this." ;;
+  published) message="Published $address $version." ;;
+  unchanged) message="$address $version was already published, exactly like this." ;;
   rejected)
     # Escaped: the reason can hold a file name from the module.
     reason=$(jq -r '.reason | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A")' "$answer")
-    echo "::error::The registry refused $module $version: $reason"
+    echo "::error::The registry refused $address $version: $reason"
     exit 1
     ;;
   *)
